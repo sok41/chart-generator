@@ -270,6 +270,7 @@ X_LABELS = {
     "パレート図": "項目の列(企業名など)",
     "ツリーマップ": "項目の列(最も細かい分類)",
     "ライフサイクル図": "年の列",
+    "コンパラマップ": "項目の列(課題など)",
 }
 
 
@@ -306,6 +307,8 @@ def panel_settings(i: int) -> PanelSpec:
         if chart_type == "ライフサイクル図":
             y_cols = [st.selectbox("縦軸:件数(量)の列", y_candidates,
                                    index=_guess(y_candidates, "件数"), key=p + "lc_y_" + x_col)]
+        elif chart_type == "コンパラマップ":
+            y_cols = [st.selectbox("左側に描く列(1つ目の比較対象)", y_candidates, key=p + "cmp_l_" + x_col)]
         elif chart_type in SINGLE_SERIES_TYPES:
             y_cols = [st.selectbox("値の列(件数など)", y_candidates, key=p + "value_" + x_col)]
         else:
@@ -326,6 +329,9 @@ def panel_settings(i: int) -> PanelSpec:
                 "横軸:参加数(企業数など)の列", others,
                 index=_guess(others, "社", _guess(others, "人", 0)), key=p + "lc_x_" + x_col,
             )
+        elif chart_type == "コンパラマップ":
+            others = [c for c in y_candidates if c not in y_cols] or y_candidates
+            y_cols.append(st.selectbox("右側に描く列(2つ目の比較対象)", others, key=p + "cmp_r_" + x_col))
     with c_sub:
         subtitle = st.text_input("小見出し", key=p + "sub") if rows * cols > 1 else ""
 
@@ -402,6 +408,20 @@ def panel_settings(i: int) -> PanelSpec:
                              if c in parent_candidates and c not in numeric_cols],
                     key=p + "tree_parents_" + x_col,
                 )
+    elif chart_type == "コンパラマップ":
+        with c_opt1:
+            c_max, c_title = st.columns(2)
+            spec.compare_max = c_max.number_input(
+                "横軸の最大値", min_value=0.0, value=None, placeholder="自動", key=p + "cmp_max",
+                help="左右とも、この値までの目盛りにします。空欄なら左右の最大値に合わせて自動で決めます。",
+            ) or None
+            spec.compare_axis_title = c_title.text_input("横軸のタイトル", placeholder="例: 件数",
+                                                         key=p + "cmp_title")
+        with c_opt2:
+            spec.compare_highlight = st.checkbox(
+                "多い方を濃い色で強調", value=True, key=p + "cmp_highlight",
+                help="同じ項目で値が大きい側の棒を濃い色、小さい側を淡い色にします。",
+            )
     elif chart_type == "パレート図":
         with c_opt1:
             spec.pareto_sort = st.checkbox("件数の多い順に並べ替える", value=True, key=p + "pareto_sort")
@@ -497,7 +517,7 @@ with style_col:
             grid_color = st.color_picker("目盛線の色", value="#E0E0E0")
         # 横棒・バブル・ライフサイクル図は横方向にも値や項目を読むので、X軸の目盛線も既定で表示する
         grid_x_default = any(
-            p.horizontal or p.chart_type in ("バブル", "ライフサイクル図") for p in panels
+            p.horizontal or p.chart_type in ("バブル", "ライフサイクル図", "コンパラマップ") for p in panels
         )
         c1, c2 = st.columns(2)
         grid_x = c1.checkbox("目盛線を表示(X軸)", value=grid_x_default, key=f"grid_x_{grid_x_default}",

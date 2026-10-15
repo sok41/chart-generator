@@ -99,3 +99,28 @@ def test_all_chart_types_in_2x2_with_style():
         layout = "2×2" if len(panels) == 4 else "1段"
         fig = build_figure(df, panels if layout == "2×2" else panels[:1], layout=layout)
         apply_style(fig, ChartStyle(data_labels=True))
+
+
+def test_compare_map_left_right_and_highlight():
+    df = pd.DataFrame({"課題": ["風合", "吸水性", "保温性"], "A社": ["47", "92", "1"], "B社": ["84", "72", "0"]})
+    panel = PanelSpec("コンパラマップ", "課題", ["A社", "B社"], compare_max=100)
+    fig = apply_style(build_figure(df, [panel]), ChartStyle(palette=["#4C78A8", "#F58518"], data_labels=True))
+    left, right = fig.data
+    assert list(left.x) == [-47, -92, -1]  # 左側は左へ伸ばす
+    assert list(right.x) == [84, 72, 0]
+    assert list(fig.layout.xaxis.range) == [-100, 100]
+    assert "-" not in "".join(fig.layout.xaxis.ticktext)  # 目盛りは左右とも正の値
+    # 多い側は濃い色、少ない側は淡い色
+    assert list(left.marker.color)[1] == "#4C78A8" and list(left.marker.color)[0] != "#4C78A8"
+    assert list(right.marker.color)[0] == "#F58518" and list(right.marker.color)[1] != "#F58518"
+    # 0件には値ラベルを出さない、左右の見出しは列名
+    assert list(right.texttemplate)[2] == ""
+    assert [a.text for a in fig.layout.annotations] == ["A社", "B社"]
+    assert not left.showlegend and not right.showlegend
+
+
+def test_compare_map_without_highlight():
+    df = pd.DataFrame({"課題": ["風合"], "A社": ["10"], "B社": ["20"]})
+    panel = PanelSpec("コンパラマップ", "課題", ["A社", "B社"], compare_highlight=False)
+    fig = apply_style(build_figure(df, [panel]), ChartStyle(palette=["#4C78A8", "#F58518"]))
+    assert list(fig.data[0].marker.color) == ["#4C78A8"]  # 少ない側も濃い色のまま

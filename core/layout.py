@@ -9,6 +9,7 @@ from plotly.subplots import make_subplots
 from charts.bar import add_bar_traces
 from charts.bubble import add_bubble_traces
 from charts.combo import add_combo_traces
+from charts.compare import add_compare_traces
 from charts.heatmap import COLOR_SCALES, add_heatmap_trace
 from charts.lifecycle import add_lifecycle_trace
 from charts.line import add_line_traces
@@ -28,6 +29,7 @@ LAYOUTS: dict[str, tuple[int, int, list[str]]] = {
 CHART_TYPES = [
     "棒", "積み上げ棒", "100%積み上げ棒", "折れ線", "棒+折れ線", "円・ドーナツ",
     "ウォーターフォール", "パレート図", "バブル", "ヒートマップ", "ツリーマップ", "ライフサイクル図",
+    "コンパラマップ",
 ]
 
 # 棒の向き(縦・横)を選べるグラフ種類
@@ -40,7 +42,7 @@ RIGHT_AXIS_TYPES = {"棒", "折れ線", "棒+折れ線"}
 DOMAIN_TYPES = {"円・ドーナツ", "ツリーマップ"}
 
 # 数値軸の詳細設定(範囲・目盛間隔など)が使えないグラフ種類
-NO_VALUE_AXIS_TYPES = DOMAIN_TYPES | {"バブル", "ヒートマップ"}
+NO_VALUE_AXIS_TYPES = DOMAIN_TYPES | {"バブル", "ヒートマップ", "コンパラマップ"}
 
 # 系列(値の列)を1つだけ使うグラフ種類
 SINGLE_SERIES_TYPES = {"円・ドーナツ", "パレート図", "ツリーマップ"}
@@ -115,6 +117,10 @@ class PanelSpec:
     pareto_guide: float | None = 80
     # ライフサイクル図用:横軸(参加数)の列。縦軸(件数)は y_cols[0]
     lifecycle_x_col: str = ""
+    # コンパラマップ用:y_cols の1つ目を左、2つ目を右に描く
+    compare_max: float | None = None
+    compare_axis_title: str = ""
+    compare_highlight: bool = True
 
     @property
     def horizontal(self) -> bool:
@@ -172,6 +178,10 @@ def _add_panel(fig: go.Figure, df, panel: PanelSpec, row: int, col: int) -> None
                           parent_cols=panel.tree_parent_cols, **at)
     elif kind == "ライフサイクル図":
         add_lifecycle_trace(fig, df, panel.x_col, panel.lifecycle_x_col, first, **at)
+    elif kind == "コンパラマップ":
+        right_col = panel.y_cols[1] if len(panel.y_cols) > 1 else first
+        add_compare_traces(fig, df, panel.x_col, first, right_col, max_value=panel.compare_max,
+                           axis_title=panel.compare_axis_title, highlight=panel.compare_highlight, **at)
     else:
         raise ValueError(f"未対応のグラフ種類です: {kind}")
 

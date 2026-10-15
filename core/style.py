@@ -9,6 +9,7 @@ from plotly.colors import sample_colorscale
 
 from charts.bar import STACK100_META, STACK_META
 from charts.bubble import BUBBLE_META
+from charts.compare import COMPARE_META
 from charts.lifecycle import LIFECYCLE_META
 from charts.pareto import PARETO_BAR_META, PARETO_LINE_META
 
@@ -163,6 +164,8 @@ def _style_traces(fig: go.Figure, style: ChartStyle) -> None:
 
         if trace.meta == BUBBLE_META:
             _style_bubble(trace, color, style, labels)
+        elif trace.meta == COMPARE_META:
+            _style_compare(trace, color, style, labels)
         elif trace.meta == LIFECYCLE_META:
             trace.line.color = color
             trace.marker.color = color
@@ -224,6 +227,24 @@ def _style_pie(trace, style: ChartStyle, labels: bool) -> None:
     trace.texttemplate = "%{value:,}<br>%{percent:.1%}" if labels else "%{percent:.1%}"
     trace.insidetextorientation = "horizontal"
     trace.textfont = dict(size=style.axis_size)
+
+
+def _style_compare(trace, color: str, style: ChartStyle, labels: bool) -> None:
+    # 比べる2者の名前は左右の見出しに出しているので、凡例には出さない
+    trace.showlegend = False
+    # 同じ項目で値が大きい側(customdata の2つ目が True)は濃い色、小さい側は淡い色にする
+    light = mix_colors(color, "#FFFFFF", 0.65)
+    trace.marker.color = [color if strong else light for _, strong in trace.customdata]
+    trace.marker.line = dict(width=0)
+    if labels:
+        # 左側の棒も正の値で表示する。0件の項目には数字を出さない
+        trace.texttemplate = ["%{customdata[0]:,}" if v else "" for v, _ in trace.customdata]
+        trace.textposition = "outside"
+        trace.textfont = dict(size=style.axis_size, color=style.font_color)
+        trace.constraintext = "none"
+        trace.cliponaxis = False
+    else:
+        trace.texttemplate = None
 
 
 def _with_alpha(color: str, alpha: float) -> str:
@@ -354,6 +375,9 @@ def apply_style(fig: go.Figure, style: ChartStyle) -> go.Figure:
 
     for ann in subtitles:
         ann.font = dict(size=style.subtitle_size, color=style.font_color)
+    for shape in fig.layout.shapes:
+        if shape.name == COMPARE_META:  # コンパラマップの中央の縦線は枠と同じ色
+            shape.line.color = style.frame_color
 
     # 上から順に「タイトル → 凡例 → 小見出し → グラフ」と積み上げる(単位:px)
     pad = 8
