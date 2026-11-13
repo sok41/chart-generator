@@ -56,6 +56,35 @@ NUMBER_FORMATS: dict[str, str] = {
 }
 
 
+# 項目軸の目盛りの文字の向き(画面の選択肢 → Plotly の tickangle。None は自動)
+TICK_ANGLES: dict[str, int | None] = {
+    "自動": None,
+    "横(0°)": 0,
+    "斜め(-45°)": -45,
+    "縦(-90°)": -90,
+}
+
+
+@dataclass
+class ItemAxisSpec:
+    """年・項目名などが並ぶ軸(項目軸)の設定。空欄の項目はグラフ側の既定値をそのまま使う。"""
+
+    title: str = ""
+    tick_angle: str = "自動"
+    tick_every: int = 1  # 目盛りの文字を何個おきに表示するか(1 なら全部)
+
+    def to_plotly(self, categorical: bool = True) -> dict:
+        kwargs: dict = {}
+        if self.title:
+            kwargs["title_text"] = self.title
+        if TICK_ANGLES.get(self.tick_angle) is not None:
+            kwargs["tickangle"] = TICK_ANGLES[self.tick_angle]
+        if categorical and self.tick_every > 1:
+            # 項目の軸では、目盛りの間隔は「項目いくつ分か」で指定する
+            kwargs.update(tickmode="linear", tick0=0, dtick=self.tick_every)
+        return kwargs
+
+
 @dataclass
 class AxisSpec:
     """数値軸(左軸・右軸)の設定。空欄の項目はグラフ側の既定値をそのまま使う。"""
@@ -95,6 +124,7 @@ class PanelSpec:
     subtitle: str = ""
     left_axis: AxisSpec = field(default_factory=AxisSpec)
     right_axis: AxisSpec = field(default_factory=AxisSpec)
+    item_axis: ItemAxisSpec = field(default_factory=ItemAxisSpec)
     # ウォーターフォール用
     waterfall_mode: str = WATERFALL_MODES[0]
     waterfall_total: bool = False
@@ -136,6 +166,17 @@ class PanelSpec:
     @property
     def uses_right_axis(self) -> bool:
         return bool(self.effective_right_cols) or self.chart_type == "パレート図"
+
+
+def item_axis_letter(panel: PanelSpec) -> str:
+    """表の項目(年・項目名など)が並ぶ軸を 'x' / 'y' で返す。円・ツリーマップは軸がないので ''。"""
+    if panel.chart_type in DOMAIN_TYPES:
+        return ""
+    if panel.horizontal or panel.chart_type == "コンパラマップ":
+        return "y"
+    if panel.chart_type in ("バブル", "ヒートマップ"):
+        return "x" if panel.labels_on_x else "y"
+    return "x"
 
 
 def _cell_spec(panel: PanelSpec | None) -> dict:
@@ -184,6 +225,12 @@ def _add_panel(fig: go.Figure, df, panel: PanelSpec, row: int, col: int) -> None
                            axis_title=panel.compare_axis_title, highlight=panel.compare_highlight, **at)
     else:
         raise ValueError(f"未対応のグラフ種類です: {kind}")
+
+    letter = item_axis_letter(panel)
+    if letter:
+        # ライフサイクル図の横軸は数値の軸なので、間引きは使わない(タイトルと文字の向きだけ反映)
+        item_kwargs = panel.item_axis.to_plotly(categorical=kind != "ライフサイクル図")
+        (fig.update_xaxes if letter == "x" else fig.update_yaxes)(**item_kwargs, **at)
 
     if kind in NO_VALUE_AXIS_TYPES:
         return

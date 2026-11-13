@@ -28,9 +28,12 @@ from core.layout import (
     NUMBER_FORMATS,
     RIGHT_AXIS_TYPES,
     SINGLE_SERIES_TYPES,
+    TICK_ANGLES,
     AxisSpec,
+    ItemAxisSpec,
     PanelSpec,
     build_figure,
+    item_axis_letter,
 )
 from core.style import (
     LEGEND_POSITIONS,
@@ -41,6 +44,7 @@ from core.style import (
     mix_colors,
     palette_colors,
 )
+from core.version import APP_VERSION
 
 # 出力サイズのプリセット(名前 → 幅, 高さ px)。先頭が既定値
 # スライドの px はアプリ上の標準サイズ(Googleスライド 16:9 = 960×540、PowerPoint 16:9 = 1280×720)。
@@ -120,6 +124,12 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# 画面の右上に小さくバージョンを表示する(どの版を使っているかを確認できるように)
+st.markdown(
+    f'<div style="text-align:right; font-size:0.75rem; color:#999999; margin-bottom:-2.2rem;">'
+    f"v{APP_VERSION}</div>",
+    unsafe_allow_html=True,
+)
 st.title("Graph Maker")
 
 TAB_INPUT = "1. データを入力"
@@ -253,6 +263,21 @@ def axis_settings(prefix: str, label: str) -> AxisSpec:
                                 key=prefix + "dtick"),
         suffix=c[5].text_input("単位", placeholder="例: 件", key=prefix + "suffix"),
         number_format=c[6].selectbox("数値の書式", list(NUMBER_FORMATS), key=prefix + "fmt"),
+    )
+
+
+def item_axis_settings(prefix: str, label: str, allow_every: bool = True) -> ItemAxisSpec:
+    """年・項目名などが並ぶ軸1本ぶんの設定欄を1行で表示し、ItemAxisSpecを返す。"""
+    c = st.columns([1, 2, 2, 2, 3], vertical_alignment="bottom")
+    c[0].markdown(f"**{label}**")
+    return ItemAxisSpec(
+        title=c[1].text_input("軸タイトル", placeholder="例: 年度", key=prefix + "title"),
+        tick_angle=c[2].selectbox("目盛りの文字の向き", list(TICK_ANGLES), key=prefix + "angle"),
+        tick_every=c[3].number_input(
+            "目盛りの表示間隔", min_value=1, max_value=50, value=1, step=1, key=prefix + "every",
+            disabled=not allow_every,
+            help="2 にすると1個おき、5 にすると4個おきに目盛りの文字を表示します。項目が多くて文字が詰まるときに使います。",
+        ),
     )
 
 
@@ -430,14 +455,23 @@ def panel_settings(i: int) -> PanelSpec:
                                     help="累積比率の目安線(80%など)を点線で引きます。0 で線を消します。")
             spec.pareto_guide = guide or None
 
-    if chart_type not in NO_VALUE_AXIS_TYPES:
-        left_label = {"ライフサイクル図": "縦軸", "パレート図": "左軸(件数)"}.get(
-            chart_type, "数値軸(横)" if horizontal else "左軸"
-        )
-        with st.expander("軸の詳細設定(軸タイトル・範囲・目盛間隔・単位・書式)"):
-            spec.left_axis = axis_settings(p + "l_", left_label)
-            if spec.effective_right_cols:
-                spec.right_axis = axis_settings(p + "r_", "右軸")
+    letter = item_axis_letter(spec)
+    if letter:
+        with st.expander("軸の詳細設定(軸タイトル・目盛りの文字の向き・範囲・目盛間隔・単位・書式)"):
+            # 年・項目名などが並ぶ軸(ライフサイクル図の横軸は数値の軸なので、間引きは使わない)
+            if chart_type == "ライフサイクル図":
+                item_label = "横軸"
+            else:
+                item_label = "横軸(項目)" if letter == "x" else "縦軸(項目)"
+            spec.item_axis = item_axis_settings(p + "i_", item_label,
+                                                allow_every=chart_type != "ライフサイクル図")
+            if chart_type not in NO_VALUE_AXIS_TYPES:
+                left_label = {"ライフサイクル図": "縦軸", "パレート図": "左軸(件数)"}.get(
+                    chart_type, "数値軸(横)" if horizontal else "左軸"
+                )
+                spec.left_axis = axis_settings(p + "l_", left_label)
+                if spec.effective_right_cols:
+                    spec.right_axis = axis_settings(p + "r_", "右軸")
 
     return spec
 
