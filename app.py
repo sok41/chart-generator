@@ -15,7 +15,7 @@ from core.data_loader import (
     rows_to_series,
 )
 from core.exporter import export_png
-from charts.bubble import BUBBLE_LABEL_POSITIONS
+from charts.bubble import BUBBLE_LABEL_POSITIONS, bubble_data_max
 from charts.heatmap import COLOR_SCALES
 from charts.pareto import CUMULATIVE_NAME
 from charts.treemap import TREE_MODES
@@ -395,6 +395,28 @@ def panel_settings(i: int) -> PanelSpec:
     elif chart_type == "バブル":
         with c_opt1:
             spec.bubble_max_size = st.slider("最大の円の直径(px)", 10, 80, 30, key=p + "bubble_size")
+            data_max = bubble_data_max(result.df, y_cols)
+            c_mode, c_ref = st.columns(2, vertical_alignment="bottom")
+            size_mode = c_mode.radio(
+                "バブルの大きさの基準",
+                ["自動", "手動"],
+                horizontal=True,
+                key=p + "bubble_size_mode",
+                help="「自動」はこのデータの最大値の円を最大の直径にします。「手動」は入力した基準値の円を最大の直径にします。"
+                "複数のグラフで同じ基準値を入れると、同じ件数は同じ大きさの円になり、グラフどうしで大きさを比べられます。",
+            )
+            if size_mode == "手動":
+                spec.bubble_size_reference = c_ref.number_input(
+                    "基準値(この値の円が最大の直径になる)",
+                    min_value=0.001,
+                    value=float(data_max) or 1.0,
+                    key=p + "bubble_size_ref",
+                )
+                st.caption(f"このデータの最大値:{data_max:,g}"
+                           + ("(基準値より大きい値の円は、最大の直径より大きく描かれます)"
+                              if data_max > spec.bubble_size_reference else ""))
+            else:
+                c_ref.caption(f"基準:このデータの最大値 {data_max:,g}")
         with c_opt2:
             spec.bubble_label_position = st.radio(
                 "値ラベルの位置",

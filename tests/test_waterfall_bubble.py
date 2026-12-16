@@ -81,3 +81,21 @@ def test_heatmap_labels_on_x_axis():
     assert list(heat.x) == ["A社", "B社"]
     assert list(heat.y) == ["通信", "AI", "半導体"]
     assert [list(r) for r in heat.z] == [[82.0, 40.0], [45.0, None], [30.0, 22.0]]
+
+
+def test_bubble_size_reference_keeps_sizes_consistent():
+    # 最大値の違う2つの表(最大41と最大23)でも、同じ基準値なら同じ件数は同じ大きさになる
+    a = pd.DataFrame({"国": ["中国", "米国"], "2015": ["39", "26"], "2020": ["41", "37"]})
+    b = pd.DataFrame({"国": ["中国", "米国"], "2015": ["4", "0"], "2020": ["9", "23"]})
+    fig_a = build_figure(a, [PanelSpec("バブル", "国", ["2015", "2020"], bubble_size_reference=50)])
+    fig_b = build_figure(b, [PanelSpec("バブル", "国", ["2015", "2020"], bubble_size_reference=50)])
+    assert fig_a.data[0].marker.sizeref == fig_b.data[0].marker.sizeref
+
+
+def test_bubble_size_auto_uses_data_max():
+    from charts.bubble import bubble_data_max
+
+    a = pd.DataFrame({"国": ["中国", "米国"], "2015": ["39", "26"], "2020": ["41", "37"]})
+    assert bubble_data_max(a, ["2015", "2020"]) == 41
+    fig = build_figure(a, [PanelSpec("バブル", "国", ["2015", "2020"], bubble_max_size=30)])
+    assert abs(fig.data[0].marker.sizeref - 2 * 41 / 30 ** 2) < 1e-9

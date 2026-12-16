@@ -15,6 +15,12 @@ BUBBLE_LABEL_POSITIONS: dict[str, str] = {
 }
 
 
+def bubble_data_max(df, value_cols: list[str]) -> float:
+    """バブルに描く値の最大値(自動のときの大きさの基準)。"""
+    columns = [numeric_series(df, c).fillna(0).clip(lower=0) for c in value_cols]
+    return max((float(s.max()) for s in columns), default=0.0)
+
+
 def add_bubble_traces(
     fig: go.Figure,
     df,
@@ -23,6 +29,7 @@ def add_bubble_traces(
     max_size: int = 30,
     labels_on_x: bool = True,
     label_position: str = "円の中央",
+    size_reference: float | None = None,
     row: int = 1,
     col: int = 1,
 ) -> None:
@@ -30,10 +37,13 @@ def add_bubble_traces(
 
     labels_on_x が True のときは label_col の値(年など)を横軸に、value_cols の列名(項目)を縦軸に並べる。
     False のときはその逆(例:縦軸に企業、横軸に分野)。1つの列(項目)が1系列で、列ごとに色が付く。
+
+    size_reference を指定すると、その値の円が最大の直径(max_size)になる。複数のグラフで同じ値を
+    指定すれば、同じ件数は同じ大きさの円になる。省略するとデータの最大値を基準にする。
     """
     labels = [str(v) for v in df[label_col]]
     columns = {c: numeric_series(df, c).fillna(0).clip(lower=0) for c in value_cols}
-    max_value = max((float(s.max()) for s in columns.values()), default=0) or 1
+    max_value = size_reference or bubble_data_max(df, value_cols) or 1
     # sizemode="area" では、sizeref = 2 × 最大値 / 最大直径² で最大の円が max_size px になる
     sizeref = 2 * max_value / (max_size ** 2)
 
