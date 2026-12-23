@@ -108,6 +108,8 @@ class ChartStyle:
     legend_size: int = 11
     legend_position: str = "上"
     data_labels: bool = False
+    # 折れ線の点(マーカー)の直径(px)。0 のときは点を描かず線だけにする
+    marker_size: int = 6
     # 段ごとの値ラベル(段の順)。空のときや段が足りないときは data_labels を使う
     panel_labels: list[bool] = field(default_factory=list)
     # 系列色の既定値に使うカラーパレット(円の項目、ツリーマップの色分けにも使う)
@@ -207,14 +209,18 @@ def _style_traces(fig: go.Figure, style: ChartStyle) -> None:
         elif trace.type == "scatter":
             trace.line.color = color
             trace.marker.color = color
+            # 0 のときも点は透明にして残す(値ラベルの位置と左右の余白を保つため)
+            trace.marker.size = style.marker_size if style.marker_size > 0 else 6
+            trace.marker.opacity = 1 if style.marker_size > 0 else 0
+            line_mode = "lines+markers"
             if labels:
-                trace.mode = "lines+markers+text"
+                trace.mode = line_mode + "+text"
                 trace.texttemplate = "%{y:.1f}%" if trace.meta == PARETO_LINE_META else "%{y:,}"
                 trace.textposition = "top center"
                 trace.textfont = label_font
                 trace.cliponaxis = False
             else:
-                trace.mode = "lines+markers"
+                trace.mode = line_mode
                 trace.texttemplate = None
 
 

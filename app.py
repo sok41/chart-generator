@@ -530,6 +530,7 @@ def colored_names(panel: PanelSpec) -> list[str]:
 
 all_series = list(dict.fromkeys(name for p in panels for name in colored_names(p)))
 has_waterfall = any(p.chart_type == "ウォーターフォール" for p in panels)
+has_line = any(p.chart_type in ("折れ線", "棒+折れ線", "パレート図") for p in panels)
 
 st.header("4. スタイルとプレビュー")
 st.caption("左の設定を変えると、右のプレビューにすぐ反映されます。プレビューは出力画像と同じサイズで表示します。")
@@ -609,6 +610,12 @@ with style_col:
         legend_size = c2.number_input("凡例", min_value=6, max_value=40, value=11)
     with tab_other:
         legend_position = st.selectbox("凡例の位置", LEGEND_POSITIONS)
+        marker_size = 6
+        if has_line:
+            marker_size = st.slider(
+                "折れ線の点の大きさ(px)", min_value=0, max_value=20, value=6,
+                help="折れ線の各データ点に描く丸の直径です。0 にすると点を描かず線だけになります。",
+            )
         if len(panels) == 1:
             panel_labels = [st.checkbox("値ラベルを表示", value=False, key="labels_0")]
         else:
@@ -632,6 +639,7 @@ style = ChartStyle(
     axis_size=int(axis_size),
     legend_size=int(legend_size),
     legend_position=legend_position,
+    marker_size=int(marker_size),
     panel_labels=panel_labels,
     palette=palette,
     increase_color=increase_color,

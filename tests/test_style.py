@@ -76,3 +76,15 @@ def test_palettes():
     apply_style(fig, ChartStyle(palette=["#111111", "#222222"]))
     assert fig.data[1].marker.color == "#222222"
     assert list(fig.layout.treemapcolorway) == ["#111111", "#222222"]
+
+
+def test_line_marker_size():
+    fig = create_line_chart(DF, "年", ["件数"])
+    apply_style(fig, ChartStyle(marker_size=12))
+    assert fig.data[0].marker.size == 12
+    assert fig.data[0].mode == "lines+markers"
+
+    # 0 のときは点を透明にして線だけに見せる
+    fig = create_line_chart(DF, "年", ["件数"])
+    apply_style(fig, ChartStyle(marker_size=0, data_labels=True))
+    assert fig.data[0].marker.opacity == 0
