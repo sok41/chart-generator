@@ -124,3 +124,26 @@ def test_compare_map_without_highlight():
     panel = PanelSpec("コンパラマップ", "課題", ["A社", "B社"], compare_highlight=False)
     fig = apply_style(build_figure(df, [panel]), ChartStyle(palette=["#4C78A8", "#F58518"]))
     assert list(fig.data[0].marker.color) == ["#4C78A8"]  # 少ない側も濃い色のまま
+
+
+def test_stacked_small_segments_get_side_labels():
+    """積み上げ棒で、棒の中に収まらない小さい区間の値も、棒の横にすべて表示する。"""
+    df = pd.DataFrame({"年": ["2020", "2021"], "大": ["225", "178"], "小1": ["0", "6"], "小2": ["4", "3"]})
+    fig = build_figure(df, [PanelSpec("積み上げ棒", "年", ["大", "小1", "小2"])])
+    fig.update_layout(width=960, height=540)
+    apply_style(fig, ChartStyle(data_labels=True))
+    inside = [text for t in fig.data for text in t.texttemplate if text]
+    side = [a.text for a in fig.layout.annotations]
+    # 0件以外の値は、棒の中か横のどちらかに必ず1回ずつ出る
+    assert sorted(inside + side) == sorted(["225", "178", "6", "4", "3"])
+    assert "225" in inside and set(side) >= {"6", "3"}
+    # 同じ棒の横に並ぶ数字は重ならないよう、少しずつずらしてある
+    ys = sorted(a.y for a in fig.layout.annotations if a.x == 1)
+    assert all(b - a > 5 for a, b in zip(ys, ys[1:]))
+
+
+def test_stacked_labels_off_adds_no_side_labels():
+    df = pd.DataFrame({"年": ["2020"], "大": ["225"], "小": ["2"]})
+    fig = build_figure(df, [PanelSpec("積み上げ棒", "年", ["大", "小"])])
+    apply_style(fig, ChartStyle(data_labels=False))
+    assert len(fig.layout.annotations) == 0

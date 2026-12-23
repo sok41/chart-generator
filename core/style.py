@@ -351,6 +351,115 @@ def _make_room_for_line_labels(fig: go.Figure, style: ChartStyle) -> None:
         axis.range = [bottom, hi + span * 0.18]
 
 
+# 積み上げ棒の小さい区間の値ラベル(棒の横に置く注釈)の目印
+STACK_SIDE_LABEL = "stack_side_label"
+
+# 出力サイズが未設定のときに位置計算で使う幅(px)
+_FALLBACK_WIDTH = 700
+
+
+def _stack_top(trace) -> float:
+    """積み上げ棒の1系列について、積み上げた先端(開始位置+値)の最大値を返す。"""
+    values = list(trace.x if trace.orientation == "h" else trace.y)
+    bases = list(trace.base or [0] * len(values))
+    return max([b + v for b, v in zip(bases, values)] + [0])
+
+
+def _label_small_stack_segments(fig: go.Figure, style: ChartStyle) -> bool:
+    """積み上げ棒で、棒の中に数字が収まらない小さい区間の値ラベルを棒の横に出す。
+
+    区間の高さ・棒の幅を出力サイズからピクセルに換算し、数字が収まる区間は棒の中、
+    収まらない区間は棒の右横(横棒では棒の上)に書く。横に書く数字どうしが重なるときは、
+    少しずつずらして並べる。棒の横に数字を書いたら True を返す。
+    """
+    width = fig.layout.width or _FALLBACK_WIDTH
+    height = fig.layout.height or _FALLBACK_HEIGHT
+    margin = fig.layout.margin
+    # 目盛りの文字のぶんを差し引いた、おおよそのグラフ領域の大きさ。
+    # 左の目盛りの文字の幅は、積み上げの最大値の桁数から見積もる
+    stack_top = max([_stack_top(t) for t in fig.data if t.type == "bar" and t.meta in (STACK_META, STACK100_META)]
+                    + [1])
+    tick_w = len(f"{stack_top:,.0f}") * style.axis_size * 0.6 + 12
+    plot_w = max(width - (margin.l or 0) - (margin.r or 0) - tick_w, 50)
+    plot_h = max(height - (margin.t or 0) - (margin.b or 0) - style.axis_size * 1.6 - 14, 50)
+    if style.legend_position == "右":
+        # 右の凡例の幅は、いちばん長い系列名から見積もる
+        names = [str(t.name) for t in fig.data if "showlegend" in t and t.showlegend]
+        plot_w = max(plot_w - max((len(n) for n in names), default=0) * style.legend_size - 50, 50)
+
+    stacks = [t for i, t in enumerate(fig.data)
+              if t.type == "bar" and t.meta in (STACK_META, STACK100_META) and _labels_on(fig, i, style)]
+    # 数値軸の自動範囲は、同じ軸に積み上がる全系列の先端の最大値で決まる
+    axis_top: dict[str, float] = {}
+    for trace in stacks:
+        ref = trace.xaxis if trace.orientation == "h" else trace.yaxis
+        axis_top[ref] = max(axis_top.get(ref, 0), _stack_top(trace))
+    side: dict[tuple, list] = {}  # (横か, 軸, 項目) → 横に書く [位置, 文字]
+    for trace in stacks:
+        horizontal = trace.orientation == "h"
+        values = list(trace.x if horizontal else trace.y)
+        bases = list(trace.base or [0] * len(values))
+        items = list(trace.y if horizontal else trace.x)
+        # 注釈の位置は項目名ではなく「何番目の項目か」で指定する
+        # (「2015」のような項目名は、Plotly が2015番目の位置と解釈してしまうため)
+        order = list(dict.fromkeys(items))
+        x_axis = fig.layout[_axis_name(trace.xaxis, "x")]
+        y_axis = fig.layout[_axis_name(trace.yaxis, "y")]
+        value_axis, item_axis = (x_axis, y_axis) if horizontal else (y_axis, x_axis)
+        value_len = plot_w if horizontal else plot_h  # 数値の方向のグラフ領域の長さ(px)
+        item_len = plot_h if horizontal else plot_w
+        value_len *= (value_axis.domain[1] - value_axis.domain[0]) if value_axis.domain else 1
+        item_len *= (item_axis.domain[1] - item_axis.domain[0]) if item_axis.domain else 1
+
+        # 数値軸の範囲(指定がなければ、Plotly の自動範囲に近い「0〜積み上げの最大×1.05」とみなす)
+        auto_hi = max(axis_top[trace.xaxis if horizontal else trace.yaxis], 1) * 1.05
+        lo, hi = value_axis.range if value_axis.range is not None else (0, auto_hi)
+        lo, hi = lo or 0, auto_hi if hi is None else hi
+        px_per_value = value_len / ((hi - lo) or 1)
+        bar_px = item_len / max(len(order), 1) * (trace.width or 0.8)
+
+        percent = trace.meta == STACK100_META
+        texts = [f"{v:.1f}%" if percent else f"{v:,g}" for v in values]
+        templates = []
+        # 棒の中の数字は、Plotly が最小サイズ(uniformtext の minsize)まで縮めて収めるので、その大きさで判定する
+        min_size = max(style.axis_size - 2, 6)
+        for v, b, item, text in zip(values, bases, items, texts):
+            text_w = len(text) * min_size * 0.56 + 2  # 数字1文字はおよそ文字サイズの0.56倍の幅
+            seg_px = v * px_per_value
+            # 縦棒は「区間の高さ ≥ 文字の高さ」かつ「棒の幅 ≥ 文字の幅」、横棒はその逆。
+            # Plotly は棒の中の文字の上下左右に余白(約3px)をとり、収まらない文字は消すので、その分も含める
+            text_h = min_size * 1.25 + 8
+            text_w += 6
+            if horizontal:
+                fits = seg_px >= text_w and bar_px >= text_h
+            else:
+                fits = seg_px >= text_h and bar_px >= text_w
+            if v and not fits:
+                key = (horizontal, trace.xaxis, trace.yaxis, order.index(item))
+                side.setdefault(key, []).append([b + v / 2, text, px_per_value, bar_px])
+            templates.append(text if v and fits else "")
+        trace.texttemplate = templates  # 収まる区間だけ棒の中に書く
+
+    for (horizontal, x_ref, y_ref, item), labels in side.items():
+        labels.sort(key=lambda lab: lab[0])
+        px_per_value, bar_px = labels[0][2], labels[0][3]
+        for prev, cur in zip(labels, labels[1:]):
+            # 隣の数字と重ならない最小の間隔(px)を、値の単位に換算してずらす
+            gap_px = (max(len(prev[1]), len(cur[1])) * style.axis_size * 0.62 + 6 if horizontal
+                      else style.axis_size * 1.25)
+            cur[0] = max(cur[0], prev[0] + gap_px / (px_per_value or 1))
+        for position, text, _, _ in labels:
+            # 棒の間が狭くて隣の棒に重なっても読めるよう、白い半透明の背景を付ける
+            common = dict(text=text, showarrow=False, name=STACK_SIDE_LABEL, xref=x_ref or "x", yref=y_ref or "y",
+                          font=dict(size=style.axis_size, color=style.font_color),
+                          bgcolor=_with_alpha(style.bg_color, 0.75), borderpad=1)
+            if horizontal:
+                fig.add_annotation(x=position, y=item, yshift=bar_px / 2 + 1, yanchor="bottom", **common)
+            else:
+                fig.add_annotation(x=item, y=position, xshift=bar_px / 2 + 3, xanchor="left", **common)
+    return bool(side)
+
+
 def apply_style(fig: go.Figure, style: ChartStyle) -> go.Figure:
     """FigureにChartStyleを適用して返す(同じFigureを書き換える)。
 
@@ -404,7 +513,7 @@ def apply_style(fig: go.Figure, style: ChartStyle) -> go.Figure:
         title=dict(font=dict(size=style.title_size, color=style.font_color),
                    x=0.5, xanchor="center", yref="container", y=1 - pad / height, yanchor="top"),
         treemapcolorway=style.palette,
-        uniformtext=dict(minsize=max(style.axis_size - 2, 6), mode="hide"),
+        uniformtext=dict(minsize=max(style.axis_size - 2, 6), mode="hide"),  # 積み上げ棒の判定と同じ最小サイズ
         paper_bgcolor=style.bg_color,
         plot_bgcolor=style.bg_color,
         showlegend=show_legend,
@@ -417,4 +526,7 @@ def apply_style(fig: go.Figure, style: ChartStyle) -> go.Figure:
             autoexpand=True,
         ),
     )
+    # 積み上げ棒の小さい区間の数字を棒の横に書く(余白が決まってから位置を計算する)
+    if _label_small_stack_segments(fig, style):
+        fig.layout.margin.r = max(fig.layout.margin.r or 0, style.axis_size * 3)
     return fig
