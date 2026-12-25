@@ -45,6 +45,7 @@ from core.style import (
     palette_colors,
 )
 from core.version import APP_VERSION
+from ui.sortable import sortable_order
 
 # 出力サイズのプリセット(名前 → 幅, 高さ px)。先頭が既定値
 # スライドの px はアプリ上の標準サイズ(Googleスライド 16:9 = 960×540、PowerPoint 16:9 = 1280×720)。
@@ -344,6 +345,7 @@ def panel_settings(i: int) -> PanelSpec:
                 key=p + "y_" + x_col,
                 help=f"選んだ列の名前が{item_axis}に並び、各セルの値を円の大きさ・色の濃さで表します。" if is_cross else None,
             )
+            sortable_order(p + "y_" + x_col)
     with c_orient:
         if chart_type in BAR_TYPES:
             direction = st.radio("向き", ["縦棒", "横棒"], horizontal=True, key=p + "orient")
